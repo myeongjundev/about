@@ -10,6 +10,7 @@ import html
 import json
 import sys
 from pathlib import Path
+from string import Template
 
 from docx import Document
 from docx.enum.section import WD_SECTION
@@ -802,9 +803,34 @@ def page_context(name: str, page: str, title: str, description: str, lang: str, 
     }
 
 
+def build_network_resume(data: dict, site_dir: Path) -> None:
+    """웹 전용 지원서. 기존 문서 탭과 DOCX/PDF 목록에는 등록하지 않는다."""
+    source = Path(__file__).parent / "templates" / "resume-network.html.tpl"
+    profile = data["profile"]
+    periods = {item["id"]: item["period"] for item in data["experience"]}
+    education = "\n".join(
+        f'        <li><span>{esc(item["name"])}</span> <span class="doc-period">{esc(item["period"])}</span></li>'
+        for item in profile["education"]
+    )
+    page = Template(source.read_text(encoding="utf-8")).substitute(
+        name=esc(profile["name"]),
+        css_version=asset_version(Path(__file__).resolve().parent.parent / "docs"),
+        netproof_period=esc(periods["netproof"]),
+        clov_period=esc(periods["clov"]),
+        education=education,
+    )
+    site_dir.mkdir(parents=True, exist_ok=True)
+    (site_dir / "resume-network.html").write_text(page, encoding="utf-8", newline="\n")
+
+
 def build_all(
     data: dict, english: dict | None, docx_dir: Path, site_dir: Path | None, draft: bool, only: str
 ) -> int:
+    if site_dir and not draft and only in {"all", "resume-network"}:
+        build_network_resume(data, site_dir)
+    if only == "resume-network":
+        return 0  # HTML만 생성하므로 DOCX 개수는 0이다.
+
     profile = data["profile"]
     builders = {
         "resume-kim-myeongjun": lambda writer: build_resume(data, writer, draft),
@@ -875,7 +901,7 @@ def main() -> int:
     parser.add_argument("--draft", action="store_true")
     parser.add_argument(
         "--only",
-        choices=("all", "resume", "personal-statement", "career-description"),
+        choices=("all", "resume", "resume-network", "personal-statement", "career-description"),
         default="all",
     )
     args = parser.parse_args()
@@ -889,10 +915,17 @@ def main() -> int:
         output_dir = args.output_dir.resolve()
         # 웹 문서는 공개 문서를 만들 때만 사이트 폴더(docs/)에 함께 쓴다. 초안은 DOCX만 만든다.
         site_dir = output_dir.parent if output_dir == published else None
+        if args.only == "resume-network":
+            if args.draft:
+                raise ValueError("네트워크 이력서는 승인된 내용으로만 생성합니다.")
+            site_dir = site_dir or output_dir
         count = build_all(data, english, output_dir, site_dir, args.draft, args.only)
     except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
+    if args.only == "resume-network":
+        print(f"PASS: {site_dir / 'resume-network.html'}")
+        return 0
     pages = " and web pages" if site_dir else ""
     print(f"PASS: {count} DOCX file{'s' if count != 1 else ''}{pages} in {args.output_dir}")
     return 0
