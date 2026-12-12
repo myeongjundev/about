@@ -52,6 +52,8 @@ class RefreshTests(unittest.TestCase):
 
 WEB_DOCUMENTS = (
         "resume.html",
+        "resume-network.html",
+        "resume-fullstack.html",
         "personal-statement.html",
         "career-description.html",
         "resume-en.html",
@@ -247,8 +249,9 @@ class SiteTests(unittest.TestCase):
             self.assertLess(content.index('id="work-t13-app"'), content.index('id="work-t10-paper"'))
             # 대표작마다 카드 겉면에 핵심 판단 한 줄이 있다.
             self.assertEqual(content.count('class="work-decision"'), len(approved["works"]))
-            # 첫 화면과 맨 아래에 이력서 PDF(주)와 GitHub(보조)가 있다. 없는 연락처는 만들지 않는다.
-            self.assertEqual(content.count('class="cta-primary" href="resume.html"'), 2)
+            # 첫 화면, 문서 목록, 하단에서 종합 이력서와 기존 부가 링크를 유지한다.
+            self.assertEqual(content.count('href="resume.html"'), 3)
+            self.assertIn('class="cta-primary" href="resume.html">종합 이력서</a>', content)
             self.assertEqual(content.count('class="cta-text" href="resume-en.html" lang="en"'), 2)
             self.assertEqual(content.count('class="cta-secondary" href="https://github.com/myeongjundev"'), 2)
             self.assertNotIn("mailto:", content)
@@ -259,6 +262,29 @@ class SiteTests(unittest.TestCase):
             self.assertEqual(content.count('class="case-step"'), case_count * 4)
             self.assertIn("문제부터 검증까지 보기", content)
 
+
+    def test_resume_choices_in_intro_and_documents(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            copy_published_documents(directory)
+            args = (REPO / "content" / "approved.json", directory / "index.html",
+                    BASE / "templates" / "page.html.tpl", False)
+            site_module.build(*args)
+            content = args[1].read_text(encoding="utf-8")
+            intro = content.split('<header class="intro">', 1)[1].split("</header>", 1)[0]
+            documents = content.split('<section id="documents">', 1)[1].split("</section>", 1)[0]
+            for section in (intro, documents):
+                for role, label in (("network", "네트워크 엔지니어"), ("fullstack", "풀스택 개발자")):
+                    href = f'resume-{role}.html'
+                    self.assertEqual(section.count(f'href="{href}"'), 1)
+                    link = section.split(f'href="{href}"', 1)[1].split("</a>", 1)[0]
+                    self.assertIn(f"{label} 이력서", link)
+                self.assertIn('href="resume.html"', section)
+            self.assertIn("종합 이력서", intro.split('href="resume.html"', 1)[1].split("</a>", 1)[0])
+            self.assertIn('<span class="doc-name">종합 이력서</span>', documents)
+            (directory / "resume-fullstack.html").unlink()
+            with self.assertRaisesRegex(ValueError, "resume-fullstack.html"):
+                site_module.build(*args)
 
     def test_share_preview_image_exists_and_matches_declared_size(self) -> None:
         # 공유 미리보기는 링크를 붙여 보기 전에는 빠진 걸 모른다. 여기서 잡는다.

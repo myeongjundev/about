@@ -155,13 +155,38 @@ def render_entrances(variant: str = "side") -> str:
 {indent}</nav>'''
 
 
+# 직무별 페이지는 웹 전용이다. 종합 이력서의 PDF·DOCX와 분리한다.
+ROLE_RESUMES = (
+    ("네트워크 엔지니어 이력서", "resume-network.html", "M8 3h8v5H8z M3 16h7v5H3z M14 16h7v5h-7z M12 8v4 M6.5 16v-4h11v4"),
+    ("풀스택 개발자 이력서", "resume-fullstack.html", "m7 7-5 5 5 5 M17 7l5 5-5 5 M14 4l-4 16"),
+)
+
+
+def render_resume_choices(general_href: str | None = None) -> str:
+    items = list(ROLE_RESUMES)
+    if general_href:
+        items.append(("종합 이력서", general_href, "M5 3h9l5 5v13H5z M14 3v5h5 M9 12h6 M9 16h6"))
+    links = []
+    for label, href, icon in items:
+        links.append(
+            f'<a href="{safe_href(href)}">'
+            f'<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path d="{icon}"/></svg>'
+            f'{esc(label)}<span aria-hidden="true">→</span></a>'
+        )
+    title = "이력서 바로가기" if general_href else "직무별 이력서"
+    return f'<nav class="resume-choices" aria-label="{title}">{"".join(links)}</nav>'
+
+
 def render_cta(data: dict[str, object], variant: str) -> str:
-    """채용 담당자의 다음 행동. 이력서 PDF가 주 버튼, GitHub이 보조 버튼이다. 없는 연락처는 만들지 않는다."""
+    """첫 화면에는 직무별·종합 이력서를, 하단에는 기존 종합 이력서 바로가기를 둔다."""
     buttons = []
     documents = data.get("documents") or []
     resume = next((item for item in documents if item.get("label") == "이력서"), None)
-    if resume and resume.get("webHref"):
-        buttons.append(f'<a class="cta-primary" href="{safe_href(resume["webHref"])}">이력서 보기</a>')
+    web_href = resume.get("webHref") if resume else None
+    choices = render_resume_choices(web_href) if variant == "hero" else ""
+    if web_href:
+        if variant == "footer":
+            buttons.append(f'<a class="cta-primary" href="{safe_href(web_href)}">종합 이력서</a>')
     elif resume and resume.get("pdfHref"):
         buttons.append(f'<a class="cta-primary" href="{safe_href(resume["pdfHref"])}">이력서 PDF</a>')
     contact = data["profile"].get("contact")
@@ -171,8 +196,8 @@ def render_cta(data: dict[str, object], variant: str) -> str:
     if english:
         buttons.append(f'<a class="cta-text" href="{safe_href(english["webHref"])}" lang="en">English résumé</a>')
     if not buttons:
-        return ""
-    return f'<p class="cta cta-{variant}">{"".join(buttons)}</p>'
+        return choices
+    return choices + f'<p class="cta cta-{variant}">{"".join(buttons)}</p>'
 
 
 def render_sidebar(data: dict[str, object], draft: bool) -> str:
@@ -469,6 +494,10 @@ def render_experience(data: dict[str, object], draft: bool) -> str:
 
 
 def render_documents(data: dict[str, object], output: Path, draft: bool) -> str:
+    if not draft:
+        for _, href, _ in ROLE_RESUMES:
+            if not (output.parent / href).is_file():
+                raise ValueError(f"직무별 이력서 파일이 없습니다: {href}")
     links = []
     for item in data["documents"]:
         # 워드가 없는 사람도 볼 수 있도록 같은 문서를 DOCX와 PDF로 함께 둔다.
@@ -485,8 +514,9 @@ def render_documents(data: dict[str, object], output: Path, draft: bool) -> str:
                 f'<a href="{safe_href(href)}">{esc(label)}</a>' for label, href in formats
             )
             lang = f' lang="{esc(item["lang"])}"' if item.get("lang") else ""
+            label = "종합 이력서" if item["label"] == "이력서" else item["label"]
             link = (
-                f'<div class="doc-card"{lang}><span class="doc-name">{esc(item["label"])}</span>'
+                f'<div class="doc-card"{lang}><span class="doc-name">{esc(label)}</span>'
                 f'<span class="doc-formats">{buttons}</span></div>'
             )
         elif draft:
@@ -496,7 +526,8 @@ def render_documents(data: dict[str, object], output: Path, draft: bool) -> str:
         links.append(link)
 
     return f"""      <section id="documents">
-{section_head('문서', '웹에서 바로 읽거나, 로그인 없이 PDF·DOCX로 내려받을 수 있습니다.')}
+{section_head('문서', '직무별 이력서는 웹에서 바로 볼 수 있습니다. 종합 이력서, 자기소개서, 경력기술서는 PDF와 DOCX로도 제공합니다.')}
+        {render_resume_choices()}
         <div class="doc-list">{''.join(links)}</div>
       </section>
 

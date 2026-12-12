@@ -428,7 +428,46 @@ p { margin: 0; }
   line-height: 1.42;
 }
 
-/* 채용 담당자의 다음 행동: 이력서 PDF가 주 버튼, GitHub이 보조 버튼 */
+/* 좁은 소개 영역은 한 줄에 하나씩, 문서 영역은 공간이 충분할 때만 나란히 둔다. */
+.resume-choices { display: grid; gap: 8px; }
+.intro .resume-choices { margin-top: 22px; }
+#documents .resume-choices {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.resume-choices a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 8px 13px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  transition: border-color 180ms ease, background-color 180ms ease;
+}
+.resume-choices svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.resume-choices span { margin-left: auto; font-size: 17px; }
+.resume-choices a:first-child { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.resume-choices a:nth-child(2) { background: var(--accent-soft); color: var(--accent-strong); border-color: transparent; }
+.resume-choices a:hover { border-color: var(--accent); }
+.resume-choices a:first-child:hover { background: var(--accent-strong); }
+.intro .cta-hero { margin-top: 5px; justify-content: space-between; }
+.intro .cta-hero a { padding: 0 2px; border: 0; background: transparent; font-size: 13px; }
+.intro .cta-hero .cta-secondary { color: var(--muted); text-decoration: underline; }
 .cta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .cta a {
   display: inline-flex;
@@ -1167,6 +1206,7 @@ p { margin: 0; }
 @media (max-width: 1280px) {
   .layout { grid-template-columns: 280px minmax(0, 1fr) 68px; gap: 24px; padding-inline: 24px; }
   .side { padding: 24px; }
+  .intro .resume-choices a { gap: 6px; padding-inline: 10px; }
   .entrances-rail { width: 68px; justify-self: end; }
   .entrances-rail .entrances-head { display: none; }
   .entrances-rail a { grid-template-columns: 1fr; justify-items: center; gap: 0; padding-inline: 7px; }
