@@ -803,32 +803,53 @@ def page_context(name: str, page: str, title: str, description: str, lang: str, 
     }
 
 
-def build_network_resume(data: dict, site_dir: Path) -> None:
-    """웹 전용 지원서. 기존 문서 탭과 DOCX/PDF 목록에는 등록하지 않는다."""
-    source = Path(__file__).parent / "templates" / "resume-network.html.tpl"
+# 직무별 이력서는 웹 전용이다. 일반 이력서의 탭 및 다운로드 목록과 분리한다.
+WEB_RESUMES = {
+    "resume-network": {
+        "role": "신입 네트워크 엔지니어",
+        "focus": "관심 분야는 네트워크 보안과 인프라 운영입니다.",
+        "description": "패킷과 방화벽 규칙을 대조한 과정, 설정 변경 전후의 통신과 웹 응답을 확인한 기록입니다.",
+    },
+    "resume-fullstack": {
+        "role": "신입 풀스택 개발자",
+        "focus": "Java와 Spring Boot로 API를, React로 화면을 개발합니다.",
+        "description": "CLOV의 초대 코드 저장 방식과 입장 화면을 개선하고 Nginx 접속 오류를 해결한 기록입니다.",
+    },
+}
+
+
+def build_web_resume(data: dict, site_dir: Path, key: str) -> None:
+    templates = Path(__file__).parent / "templates"
     profile = data["profile"]
     periods = {item["id"]: item["period"] for item in data["experience"]}
     education = "\n".join(
         f'        <li><span>{esc(item["name"])}</span> <span class="doc-period">{esc(item["period"])}</span></li>'
         for item in profile["education"]
     )
-    page = Template(source.read_text(encoding="utf-8")).substitute(
+    project_template = Template((templates / f"{key}.html.tpl").read_text(encoding="utf-8"))
+    projects = project_template.substitute(
+        {f"{name.replace('-', '_')}_period": esc(period) for name, period in periods.items()}
+    )
+    layout = Template((templates / "resume-role.html.tpl").read_text(encoding="utf-8"))
+    page = layout.substitute(
+        **{field: esc(value) for field, value in WEB_RESUMES[key].items()},
         name=esc(profile["name"]),
         css_version=asset_version(Path(__file__).resolve().parent.parent / "docs"),
-        netproof_period=esc(periods["netproof"]),
-        clov_period=esc(periods["clov"]),
+        projects=projects.rstrip(),
         education=education,
     )
     site_dir.mkdir(parents=True, exist_ok=True)
-    (site_dir / "resume-network.html").write_text(page, encoding="utf-8", newline="\n")
+    (site_dir / f"{key}.html").write_text(page, encoding="utf-8", newline="\n")
 
 
 def build_all(
     data: dict, english: dict | None, docx_dir: Path, site_dir: Path | None, draft: bool, only: str
 ) -> int:
-    if site_dir and not draft and only in {"all", "resume-network"}:
-        build_network_resume(data, site_dir)
-    if only == "resume-network":
+    if site_dir and not draft:
+        for key in WEB_RESUMES:
+            if only in {"all", key}:
+                build_web_resume(data, site_dir, key)
+    if only in WEB_RESUMES:
         return 0  # HTML만 생성하므로 DOCX 개수는 0이다.
 
     profile = data["profile"]
@@ -901,7 +922,7 @@ def main() -> int:
     parser.add_argument("--draft", action="store_true")
     parser.add_argument(
         "--only",
-        choices=("all", "resume", "resume-network", "personal-statement", "career-description"),
+        choices=("all", "resume", *WEB_RESUMES, "personal-statement", "career-description"),
         default="all",
     )
     args = parser.parse_args()
@@ -915,16 +936,16 @@ def main() -> int:
         output_dir = args.output_dir.resolve()
         # 웹 문서는 공개 문서를 만들 때만 사이트 폴더(docs/)에 함께 쓴다. 초안은 DOCX만 만든다.
         site_dir = output_dir.parent if output_dir == published else None
-        if args.only == "resume-network":
+        if args.only in WEB_RESUMES:
             if args.draft:
-                raise ValueError("네트워크 이력서는 승인된 내용으로만 생성합니다.")
+                raise ValueError("직무별 이력서는 승인된 내용으로만 생성합니다.")
             site_dir = site_dir or output_dir
         count = build_all(data, english, output_dir, site_dir, args.draft, args.only)
     except (OSError, KeyError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-    if args.only == "resume-network":
-        print(f"PASS: {site_dir / 'resume-network.html'}")
+    if args.only in WEB_RESUMES:
+        print(f"PASS: {site_dir / args.only}.html")
         return 0
     pages = " and web pages" if site_dir else ""
     print(f"PASS: {count} DOCX file{'s' if count != 1 else ''}{pages} in {args.output_dir}")
